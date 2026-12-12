@@ -165,7 +165,7 @@ jobs:
           curl -LSs "$BASE/strip-1.5.7.js" -o /tmp/strip.js
           node /tmp/strip.js "$KERNEL_SOURCE"
           echo "🩹 补回内核侧回调"
-          for p in ksu-reboot-hook.patch ksu-setresuid-hook.patch ksu-execve-hook.patch ksu-boot-crown.patch; do
+          for p in ksu-reboot-hook.patch ksu-setresuid-hook.patch ksu-execve-hook.patch; do
             curl -LSs "$BASE/$p" -o "/tmp/$p"
             git apply -p1 --whitespace=nowarn "/tmp/$p"
           done
@@ -240,6 +240,15 @@ jobs:
           fi
           
           echo "✅ KernelSU configuration complete (KernelSU 配置完成)"
+
+      - name: 👑 Patch KernelSU boot crown (开机加冕补丁)
+        if: contains(fromJSON('["SukiSU-Nova","BakaSU"]'), github.event.inputs.kernelsu_variant)
+        run: |
+          cd "$KERNEL_SOURCE"
+          BASE="https://raw.githubusercontent.com/Morenil/kernel_android_xiaomi_sm8250/fix/root-detect/susfs"
+          curl -LSs "$BASE/ksu-boot-crown.patch" -o /tmp/ksu-boot-crown.patch
+          git -C KernelSU apply -p1 --whitespace=nowarn /tmp/ksu-boot-crown.patch
+          echo "✅ boot crown patch applied"
 
       - name: 🔨 Build the kernel (构建内核)
         run: |
