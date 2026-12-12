@@ -37,10 +37,10 @@ on:
         description: 'KernelSU variants (KernelSU 版本)'
         required: true
         type: choice
-        default: 'SukiSU-Ultra'
+        default: 'SukiSU-Nova'
         options:
-          - 'SukiSU-Ultra'
-          - 'RKSU'
+          - 'SukiSU-Nova'
+          - 'BakaSU'
           - 'KernelSU'
           - 'None'
       kpm_enable:
@@ -147,8 +147,34 @@ jobs:
       - name: 📥 Cloning kernel source code （克隆内核源码）
         run: |
           echo "正在克隆内核源码..."
-          git clone https://github.com/yspbwx2010/kernel_xiaomi_sm8250_mod.git --depth=1 $KERNEL_SOURCE
+          git clone --depth=1 -b android14-lineage22-mod https://github.com/Morenil/kernel_xiaomi_sm8250_mod.git $KERNEL_SOURCE
           echo "✅ Kernel source code cloning complete (内核源码克隆完成)"
+
+      - name: 🧰 Setup Node (用于剥离脚本)
+        if: contains(fromJSON('["SukiSU-Nova","BakaSU"]'), github.event.inputs.kernelsu_variant)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 🧬 Prepare kernel tree (SUSFS 2.4.0 + 内核回调)
+        if: contains(fromJSON('["SukiSU-Nova","BakaSU"]'), github.event.inputs.kernelsu_variant)
+        run: |
+          cd "$KERNEL_SOURCE"
+          BASE="https://raw.githubusercontent.com/Morenil/kernel_android_xiaomi_sm8250/fix/root-detect/susfs"
+          echo "🧹 剥掉树内旧 KSU/SUSFS 集成"
+          curl -LSs "$BASE/strip-1.5.7.js" -o /tmp/strip.js
+          node /tmp/strip.js "$KERNEL_SOURCE"
+          echo "🩹 补回内核侧回调"
+          for p in ksu-reboot-hook.patch ksu-setresuid-hook.patch ksu-execve-hook.patch ksu-boot-crown.patch; do
+            curl -LSs "$BASE/$p" -o "/tmp/$p"
+            git apply -p1 --whitespace=nowarn "/tmp/$p"
+          done
+          echo "🧬 应用 SUSFS 2.4.0 (inline hook)"
+          curl -LSs "$BASE/susfs-2.4.0-liyafe.patch" -o /tmp/susfs.patch
+          curl -LSs "$BASE/susfs-2.4.0-liyafe-additions.patch" -o /tmp/susfs-add.patch
+          git apply -p1 --whitespace=nowarn /tmp/susfs.patch
+          git apply -p1 --whitespace=nowarn /tmp/susfs-add.patch
+          echo "✅ 内核树准备完成"
 
       - name: 📥 Caching toolchain (缓存工具链)
         id: cache-toolchain
@@ -200,10 +226,13 @@ jobs:
           
           echo "⚙️ Configure KernelSU Variants: $KSU_VARIANT (配置 KernelSU 变体: $KSU_VARIANT)"
           
-          if [ "$KSU_VARIANT" == "SukiSU-Ultra" ]; then
-            curl -LSs "https://raw.githubusercontent.com/ShirkNeko/SukiSU-Ultra/susfs-dev/kernel/setup.sh" | bash -s susfs-dev
-          elif [ "$KSU_VARIANT" == "RKSU" ]; then
-            curl -LSs "https://raw.githubusercontent.com/rsuntk/KernelSU/susfs-v1.5.5/kernel/setup.sh" | bash -s susfs-v1.5.5
+          rm -rf KernelSU
+          if [ "$KSU_VARIANT" == "SukiSU-Nova" ]; then
+            git clone --depth=1 -b builtin https://git.zako.shirkneko.top:20004/shirkneko/SukiSU KernelSU
+            curl -LSs "https://git.zako.shirkneko.top:20004/shirkneko/SukiSU/raw/branch/builtin/kernel/setup.sh" | sh -s builtin
+          elif [ "$KSU_VARIANT" == "BakaSU" ]; then
+            git clone --depth=1 -b main https://github.com/Baka-SU/BakaSU KernelSU
+            curl -LSs "https://raw.githubusercontent.com/Baka-SU/BakaSU/main/kernel/setup.sh" | sh -s main
           elif [ "$KSU_VARIANT" == "KernelSU" ]; then
             curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s v0.9.5
           else
@@ -211,7 +240,7 @@ jobs:
           fi
           
           echo "✅ KernelSU configuration complete (KernelSU 配置完成)"
-          
+
       - name: 🔨 Build the kernel (构建内核)
         run: |
           cd "$KERNEL_SOURCE"
@@ -377,27 +406,34 @@ jobs:
           fi
             
           # 根据 KernelSU 变体修改配置
-          if [ "$KSU" == "SukiSU-Ultra" ] || [ "$KSU" == "RKSU" ]; then
-              echo "🔧 Applying SukiSU-Ultra & RKSU Configuration... (应用 SukiSU-Ultra & RKSU 配置)"
+          if [ "$KSU" == "SukiSU-Nova" ] || [ "$KSU" == "BakaSU" ]; then
+              echo "🔧 Applying SukiSU-Nova / BakaSU + SUSFS 2.4.0 configuration..."
               scripts/config --file out/.config \
                   -e KSU \
-                  -e KSU_MANUAL_HOOK \
+                  -d KPM \
+                  -d KSU_DEBUG \
+                  -e KSU_LSM_SECURITY_HOOKS \
+                  -e KSU_FEATURE_ADBROOT \
+                  -e KSU_HOSTSREDIRECT \
+                  -e KSU_ENABLE_FULL_UID_CHECKS \
+                  -e KSU_THRONE_TRACKER_ALWAYS_THREADED \
+                  -e KSU_SHELL_HAS_SU_ALWAYS \
+                  -e KSU_HEURISTIC_IN_TREE_BUILD \
+                  -d KSU_TAMPER_SYSCALL_TABLE \
+                  -d KSU_DISABLE_32BIT_HOOKS \
+                  -e KPROBES \
                   -e KSU_SUSFS \
-                  -e KSU_SUSFS_HAS_MAGIC_MOUNT \
+                  -e KSU_SUSFS_INLINE_HOOK \
                   -e KSU_SUSFS_SUS_PATH \
                   -e KSU_SUSFS_SUS_MOUNT \
-                  -e KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT \
-                  -e KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT \
                   -e KSU_SUSFS_SUS_KSTAT \
-                  -d KSU_SUSFS_SUS_OVERLAYFS \
-                  -e KSU_SUSFS_TRY_UMOUNT \
-                  -e KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT \
                   -e KSU_SUSFS_SPOOF_UNAME \
                   -e KSU_SUSFS_ENABLE_LOG \
                   -e KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
                   -e KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
                   -e KSU_SUSFS_OPEN_REDIRECT \
-                  -d KSU_SUSFS_SUS_SU
+                  -e KSU_SUSFS_SUS_MAP \
+                  -e KSU_SUSFS_PRIORITY_UID_FILTER
           elif [ "$KSU" == "KernelSU" ]; then
               echo "🔧 Applying KernelSU Configuration... (应用 KernelSU 配置)"
               scripts/config --file out/.config \
@@ -405,7 +441,7 @@ jobs:
           fi
             
           # 判断KPM是否启用并开启相关配置
-          if [ "$KSU" == "SukiSU-Ultra" ] && [ "$KPM" == "enable" ]; then
+          if [ "$KSU" == "SukiSU-Nova" ] && [ "$KPM" == "enable" ]; then
               echo "🔧 Enabling KPM Configuration... (开启 KPM 配置)"
               scripts/config --file out/.config \
                   -e KPM
@@ -460,7 +496,7 @@ jobs:
           KSU_VARIANT="${{ github.event.inputs.kernelsu_variant }}"
           KPM_ENABLE="${{ github.event.inputs.kpm_enable }}"
           
-          if [ "$KSU_VARIANT" == "SukiSU-Ultra" ] && [ "$KPM_ENABLE" == "enable" ]; then
+          if [ "$KSU_VARIANT" == "SukiSU-Nova" ] && [ "$KPM_ENABLE" == "enable" ]; then
             echo "🛠️ 正在修补 Image 文件..."
             cd "$KERNEL_SOURCE/out/arch/arm64/boot"
             curl -LSs "https://raw.githubusercontent.com/ShirkNeko/SukiSU_patch/refs/heads/main/kpm/patch_linux" -o patch
