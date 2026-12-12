@@ -170,10 +170,9 @@ jobs:
             git apply -p1 --whitespace=nowarn "/tmp/$p"
           done
           echo "🧬 应用 SUSFS 2.4.0 (inline hook)"
-          curl -LSs "$BASE/susfs-2.4.0-liyafe.patch" -o /tmp/susfs.patch
           curl -LSs "$BASE/susfs-2.4.0-liyafe-additions.patch" -o /tmp/susfs-add.patch
-          git apply -p1 --whitespace=nowarn /tmp/susfs.patch
           git apply -p1 --whitespace=nowarn /tmp/susfs-add.patch
+          grep -m1 'SUSFS_VERSION' include/linux/susfs.h
           echo "✅ 内核树准备完成"
 
       - name: 📥 Caching toolchain (缓存工具链)
