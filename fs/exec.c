@@ -1938,12 +1938,15 @@ int do_execve_file(struct file *file, void *__argv, void *__envp)
 	return __do_execve_file(AT_FDCWD, NULL, argv, envp, 0, file);
 }
 
+
 #ifdef CONFIG_KSU
-extern bool ksu_execveat_hook __read_mostly;
+/* SukiSU-Nova: with CONFIG_KSU_SUSFS the kernel source is the only hook
+ * backend, so execve has to call back into KernelSU from here. */
+extern struct static_key_true ksu_su_compat_enabled;
 extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr, void *argv,
-			void *envp, int *flags);
+			       void *envp, int *flags);
 extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
-				 void *argv, void *envp, int *flags);
+					void *argv, void *envp, int *flags);
 #endif
 
 int do_execve(struct filename *filename,
@@ -1953,7 +1956,7 @@ int do_execve(struct filename *filename,
 	struct user_arg_ptr argv = { .ptr.native = __argv };
 	struct user_arg_ptr envp = { .ptr.native = __envp };
 #ifdef CONFIG_KSU
-	if (unlikely(ksu_execveat_hook))
+	if (static_branch_likely(&ksu_su_compat_enabled))
 		ksu_handle_execveat((int *)AT_FDCWD, &filename, &argv, &envp, 0);
 	else
 		ksu_handle_execveat_sucompat((int *)AT_FDCWD, &filename, NULL, NULL, NULL);
@@ -1986,7 +1989,7 @@ static int compat_do_execve(struct filename *filename,
 		.ptr.compat = __envp,
 	};
 #ifdef CONFIG_KSU
-	if (!ksu_execveat_hook)
+	if (!static_branch_likely(&ksu_su_compat_enabled))
 		ksu_handle_execveat_sucompat((int *)AT_FDCWD, &filename, NULL, NULL, NULL); /* 32-bit su */
 #endif
 	return do_execveat_common(AT_FDCWD, filename, argv, envp, 0);
