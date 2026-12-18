@@ -26,7 +26,6 @@ extern bool susfs_is_current_ksu_domain(void);
 extern struct static_key_false susfs_is_hide_sus_mnts_for_non_su_procs_enabled;
 #endif
 
-
 static __poll_t mounts_poll(struct file *file, poll_table *wait)
 {
 	struct seq_file *m = file->private_data;

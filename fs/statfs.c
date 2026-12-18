@@ -115,6 +115,7 @@ static int susfs_statfs_by_dentry(struct dentry *dentry, struct vfsmount *mnt, s
 }
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 
+
 int vfs_statfs(const struct path *path, struct kstatfs *buf)
 {
 	int error;
@@ -141,7 +142,7 @@ int vfs_statfs(const struct path *path, struct kstatfs *buf)
 			if (!error)
 				buf->f_flags = calculate_f_flags(path->mnt);
 			return error;
-		}
+	}
 		error = statfs_by_dentry(no_sus_vfsmnt->mnt_root, buf);
 		if (!error)
 			buf->f_flags = calculate_f_flags(no_sus_vfsmnt);
@@ -150,7 +151,6 @@ int vfs_statfs(const struct path *path, struct kstatfs *buf)
 		return error;
 	}
 #endif // #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT
-
 	error = statfs_by_dentry(path->dentry, buf);
 	if (!error)
 		buf->f_flags = calculate_f_flags(path->mnt);
