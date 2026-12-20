@@ -194,9 +194,15 @@ gen_btf()
 	info "BTF" ${2}
 	vmlinux_link ${1}
 	# Keep the embedded BTF within the feature set understood by this
-	# 5.15-compatible parser.  Newer pahole defaults also emit enum64 and enum
-	# signedness flags, which are not part of the backported kernel ABI.
-	LLVM_OBJCOPY=${OBJCOPY} ${PAHOLE} --btf_features=var,float -J ${1}
+	# 5.15-compatible parser.  Newer pahole uses --btf_features, while
+	# pahole 1.25 (shipped by current CI images) only has the older
+	# --btf_gen_floats/--skip_encoding_* switches.
+	if ${PAHOLE} --help 2>&1 | grep -q -- '--btf_features'; then
+		btf_opts="--btf_features=var,float"
+	else
+		btf_opts="--btf_gen_floats --skip_encoding_btf_enum64 --skip_encoding_btf_decl_tag --skip_encoding_btf_type_tag"
+	fi
+	LLVM_OBJCOPY=${OBJCOPY} ${PAHOLE} ${btf_opts} -J ${1}
 
 	# Create ${2} which contains just .BTF section but no symbols. Add
 	# SHF_ALLOC because .BTF will be part of the vmlinux image. --strip-all
