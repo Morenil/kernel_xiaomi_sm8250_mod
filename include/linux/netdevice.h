@@ -618,7 +618,11 @@ struct netdev_queue {
 	ANDROID_KABI_RESERVE(1);
 	ANDROID_KABI_RESERVE(2);
 	ANDROID_KABI_RESERVE(3);
+#ifdef CONFIG_XDP_SOCKETS
+	struct xdp_umem		*umem;
+#else
 	ANDROID_KABI_RESERVE(4);
+#endif
 } ____cacheline_aligned_in_smp;
 
 extern int sysctl_fb_tunnels_only_for_init_net;
@@ -740,7 +744,11 @@ struct netdev_rx_queue {
 	ANDROID_KABI_RESERVE(1);
 	ANDROID_KABI_RESERVE(2);
 	ANDROID_KABI_RESERVE(3);
+#ifdef CONFIG_XDP_SOCKETS
+	struct xdp_umem		*umem;
+#else
 	ANDROID_KABI_RESERVE(4);
+#endif
 } ____cacheline_aligned_in_smp;
 
 /*
